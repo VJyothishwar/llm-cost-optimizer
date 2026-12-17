@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>LLM Cost Optimizer</title>
+<style>
+  body{font-family:system-ui,Arial,sans-serif;margin:0;background:#0f172a;color:#e2e8f0}
+  main{max-width:860px;margin:auto;padding:24px 16px 48px}
+  h1{font-size:28px;margin:8px 0 4px} p.sub{color:#94a3b8;margin-top:0}
+  .card{background:#1e293b;border-radius:14px;padding:18px;margin:16px 0}
+  label{display:block;margin:12px 0 4px;font-size:14px;color:#cbd5e1}
+  input,select{width:100%;padding:10px;border-radius:8px;border:1px solid #334155;background:#0f172a;color:#fff;box-sizing:border-box}
+  button{margin-top:16px;width:100%;padding:12px;border:0;border-radius:10px;background:#22c55e;color:#052e16;font-weight:700;font-size:16px;cursor:pointer}
+  table{width:100%;border-collapse:collapse;font-size:14px}
+  th,td{padding:8px 6px;text-align:right;border-bottom:1px solid #334155}
+  th:first-child,td:first-child{text-align:left}
+  .best{color:#4ade80;font-weight:700}
+  .bar{height:10px;background:#38bdf8;border-radius:5px;margin:4px 0 10px}
+</style>
+</head>
+<body>
+<main>
+  <h1>LLM Cost Optimizer</h1>
+  <p class="sub">Estimate, compare and reduce the monthly cost of LLM APIs for your product.</p>
+
+  <section class="card" aria-label="Cost calculator">
+    <label for="scenario">Use case</label>
+    <select id="scenario">
+      <option value="chatbot">Chatbot (short replies)</option>
+      <option value="support">Customer support</option>
+      <option value="summary">Summarization (long input)</option>
+      <option value="code">Code assistant</option>
+    </select>
+    <label for="requests">Requests per month</label>
+    <input id="requests" type="number" value="100000" min="1">
+    <label for="inTok">Average input tokens per request</label>
+    <input id="inTok" type="number" value="800" min="1">
+    <label for="outTok">Average output tokens per request</label>
+    <input id="outTok" type="number" value="300" min="1">
+    <button id="calc" type="button">Calculate monthly cost</button>
+  </section>
+
+  <section class="card" aria-label="Results">
+    <h2>Monthly cost by model</h2>
+    <div id="result">Press Calculate to see the comparison.</div>
+  </section>
+
+  <section class="card">
+    <h2>Savings tips</h2>
+    <ul>
+      <li>Cache repeated prompts and answers.</li>
+      <li>Route simple requests to a smaller, cheaper model.</li>
+      <li>Trim long system prompts; send only needed context.</li>
+      <li>Batch offline jobs instead of calling one by one.</li>
+      <li>Cap max output tokens for short-answer use cases.</li>
+    </ul>
+  </section>
+</main>
+<script>
+// Prices in USD per 1M tokens (input / output). Verify before final submission.
+const MODELS = [
+  {name:"GPT-4o mini",  input:0.15, output:0.60},
+  {name:"GPT-4o",       input:2.50, output:10.00},
+  {name:"Claude Haiku", input:0.80, output:4.00},
+  {name:"Claude Sonnet",input:3.00, output:15.00},
+  {name:"Gemini Flash", input:0.075,output:0.30},
+  {name:"Llama 3.1 8B (hosted)", input:0.05, output:0.08}
+];
+const PRESETS = {
+  chatbot:{inTok:500,outTok:200},
+  support:{inTok:1000,outTok:350},
+  summary:{inTok:4000,outTok:400},
+  code:{inTok:2000,outTok:800}
+};
+document.getElementById("scenario").addEventListener("change", e => {
+  const p = PRESETS[e.target.value];
+  document.getElementById("inTok").value = p.inTok;
+  document.getElementById("outTok").value = p.outTok;
+});
+function calculate(){
+  const req = +document.getElementById("requests").value || 0;
+  const inTok = +document.getElementById("inTok").value || 0;
+  const outTok = +document.getElementById("outTok").value || 0;
+  const rows = MODELS.map(m => ({
+    name:m.name,
+    cost: req * (inTok*m.input + outTok*m.output) / 1e6
+  })).sort((a,b)=>a.cost-b.cost);
+  const max = rows[rows.length-1].cost || 1;
+  let html = "<table><tr><th>Model</th><th>Monthly cost</th><th>Per 1,000 requests</th></tr>";
+  rows.forEach((r,i)=>{
+    html += `<tr class="${i===0?'best':''}"><td>${r.name}${i===0?' — cheapest':''}</td>`+
+            `<td>$${r.cost.toFixed(2)}</td><td>$${(r.cost/req*1000||0).toFixed(3)}</td></tr>`;
+  });
+  html += "</table>";
+  rows.forEach(r=>{
+    html += `<div>${r.name}: $${r.cost.toFixed(2)}</div><div class="bar" style="width:${Math.max(2,r.cost/max*100)}%"></div>`;
+  });
+  const saving = rows[rows.length-1].cost - rows[0].cost;
+  html += `<p class="best">Switching from the costliest to ${rows[0].name} saves about $${saving.toFixed(2)} per month.</p>`;
+  document.getElementById("result").innerHTML = html;
+}
+document.getElementById("calc").addEventListener("click", calculate);
+calculate();
+</script>
+</body>
+</html>
