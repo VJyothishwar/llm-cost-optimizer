@@ -38,12 +38,26 @@
     <input id="inTok" type="number" value="800" min="1">
     <label for="outTok">Average output tokens per request</label>
     <input id="outTok" type="number" value="300" min="1">
-    <button id="calc" type="button">Calculate monthly cost</button>
+    <label for="quality">Minimum quality needed</label>
+    <select id="quality">
+      <option value="1">Basic - simple tasks</option>
+      <option value="2" selected>Balanced - most products</option>
+      <option value="3">Premium - hardest tasks</option>
+    </select>
+    <label for="budget">Monthly budget (USD)</label>
+    <input id="budget" type="number" value="100" min="1">
+    <button id="calc" type="button">Calculate and recommend</button>
   </section>
 
   <section class="card" aria-label="Results">
     <h2>Monthly cost by model</h2>
     <div id="result">Press Calculate to see the comparison.</div>
+  </section>
+
+  <section class="card" aria-label="Recommendation">
+    <h2>Smart recommendation</h2>
+    <div id="recommendation">Calculate to get a recommendation.</div>
+    <button id="copyReport" type="button">Copy cost report</button>
   </section>
 
   <section class="card">
@@ -60,12 +74,12 @@
 <script>
 // Prices in USD per 1M tokens (input / output). Verify before final submission.
 const MODELS = [
-  {name:"GPT-4o mini",  input:0.15, output:0.60},
-  {name:"GPT-4o",       input:2.50, output:10.00},
-  {name:"Claude Haiku", input:0.80, output:4.00},
-  {name:"Claude Sonnet",input:3.00, output:15.00},
-  {name:"Gemini Flash", input:0.075,output:0.30},
-  {name:"Llama 3.1 8B (hosted)", input:0.05, output:0.08}
+  {name:"GPT-4o mini",  input:0.15, output:0.60, tier:2},
+  {name:"GPT-4o",       input:2.50, output:10.00, tier:3},
+  {name:"Claude Haiku", input:0.80, output:4.00, tier:2},
+  {name:"Claude Sonnet",input:3.00, output:15.00, tier:3},
+  {name:"Gemini Flash", input:0.075,output:0.30, tier:2},
+  {name:"Llama 3.1 8B (hosted)", input:0.05, output:0.08, tier:1}
 ];
 const PRESETS = {
   chatbot:{inTok:500,outTok:200},
@@ -83,7 +97,7 @@ function calculate(){
   const inTok = +document.getElementById("inTok").value || 0;
   const outTok = +document.getElementById("outTok").value || 0;
   const rows = MODELS.map(m => ({
-    name:m.name,
+    name:m.name, tier:m.tier,
     cost: req * (inTok*m.input + outTok*m.output) / 1e6
   })).sort((a,b)=>a.cost-b.cost);
   const max = rows[rows.length-1].cost || 1;
@@ -99,8 +113,23 @@ function calculate(){
   const saving = rows[rows.length-1].cost - rows[0].cost;
   html += `<p class="best">Switching from the costliest to ${rows[0].name} saves about $${saving.toFixed(2)} per month.</p>`;
   document.getElementById("result").innerHTML = html;
+  const quality = +document.getElementById("quality").value;
+  const budget = +document.getElementById("budget").value || 0;
+  const suitable = rows.filter(r => r.tier >= quality);
+  const pick = suitable.find(r => r.cost <= budget) || suitable[0] || rows[0];
+  const yearly = pick.cost * 12;
+  const status = pick.cost <= budget ? "Within your budget" : "Above your budget - reduce requests or tokens";
+  document.getElementById("recommendation").innerHTML =
+    `<p class="best">Recommended: ${pick.name}</p>` +
+    `<p>Monthly: $${pick.cost.toFixed(2)} | Yearly: $${yearly.toFixed(2)} | ${status}.</p>` +
+    `<p>Why: it is the lowest-cost model that meets your selected quality level.</p>`;
+  window.latestReport = `LLM Cost Optimizer\nRecommended: ${pick.name}\nMonthly cost: $${pick.cost.toFixed(2)}\nYearly cost: $${yearly.toFixed(2)}\nCheapest overall: ${rows[0].name} ($${rows[0].cost.toFixed(2)}/month)`;
 }
 document.getElementById("calc").addEventListener("click", calculate);
+document.getElementById("copyReport").addEventListener("click", async () => {
+  await navigator.clipboard.writeText(window.latestReport || "Calculate first");
+  document.getElementById("copyReport").textContent = "Report copied";
+});
 calculate();
 </script>
 </body>
